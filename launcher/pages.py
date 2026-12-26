@@ -36,6 +36,17 @@ def _tree(master, cols, widths=None, **kw):
     return frame, tv
 
 
+def _fit_cols(tv):
+    """Liste name / target / upd étroite : nom et cible se partagent la place, la date reste entière."""
+    def fit(e):
+        rest = e.width - tv.column('upd', 'width')
+        if tv.column('name', 'width') + tv.column('target', 'width') > rest > 0:
+            tv.column('name', width=rest * 13 // 24)
+            tv.column('target', width=rest - rest * 13 // 24)
+    tv.column('upd', stretch=False)
+    tv.bind('<Configure>', fit, add='+')
+
+
 def _fill(tv, rows, iids=None):
     tv.delete(*tv.get_children())
     for i, row in enumerate(rows):
@@ -97,8 +108,10 @@ class DashboardPage(_Page):
         if os.name != 'nt':
             self.foca_btn.configure(state='disabled')
             ttk.Label(ext, text=tr('Windows uniquement'), style='Muted.TLabel').pack(side='left')
-        ttk.Label(ext, text=tr("Les rapports HTML de Consensus sont dans Reports/ : importez-les depuis une investigation."),
-                  style='Muted.TLabel').pack(side='left', padx=8)
+        note = ttk.Label(self, style='Muted.TLabel', justify='left', text=tr(
+            "Les rapports HTML de Consensus sont dans Reports/ : importez-les depuis une investigation."))
+        note.pack(fill='x')
+        theme.fit_text(note)
         mid = ttk.Frame(self)
         mid.pack(fill='x', pady=(8, 0))
         mid.columnconfigure(0, weight=3, uniform='m')
@@ -107,19 +120,22 @@ class DashboardPage(_Page):
         left.grid(row=0, column=0, sticky='nsew', padx=(0, 12))
         right.grid(row=0, column=1, sticky='nsew')
         ttk.Label(left, text=tr('Résultats collectés sur 14 jours'), style='H2.TLabel').pack(anchor='w', pady=(0, 3))
-        self.chart = tk.Canvas(left, width=420, height=110, bg=theme.C['panel'])
+        self.chart = tk.Canvas(left, width=420, height=94, bg=theme.C['panel'])
         self.chart.pack(fill='x')
+        self.chart.bind('<Configure>', lambda e: self._draw())
         self.top_lbl = ttk.Label(left, text='', style='Muted.TLabel', wraplength=420, justify='left')
         self.top_lbl.pack(anchor='w', pady=(3, 0))
         ttk.Label(left, text=tr('Dernières investigations (double-clic pour ouvrir)'), style='H2.TLabel').pack(
             anchor='w', pady=(8, 3))
-        frame, self.inv_tv = _tree(left, [('name', tr('Nom'), 160), ('target', tr('Cible'), 160), ('upd', tr('Modifiée'), 120)],
+        frame, self.inv_tv = _tree(left, [('name', tr('Nom'), 160), ('target', tr('Cible'), 160), ('upd', tr('Modifiée'), 100)],
                                    height=4)
         frame.pack(fill='x')
+        _fit_cols(self.inv_tv)
         self.inv_tv.bind('<Double-1>', self._open_inv)
         ttk.Label(right, text=tr('Assistant IA'), style='H2.TLabel').pack(anchor='w', pady=(0, 3))
-        self.ai_lbl = ttk.Label(right, text='', wraplength=300, justify='left')
-        self.ai_lbl.pack(anchor='w')
+        self.ai_lbl = ttk.Label(right, text='', justify='left')
+        self.ai_lbl.pack(fill='x')
+        theme.fit_text(self.ai_lbl)
         self.local_lbl = ttk.Label(right, text='', style='Muted.TLabel', wraplength=300, justify='left')
         self.local_lbl.pack(anchor='w', pady=(2, 0))
         ttk.Label(right, text=tr('Outils en échec'), style='H2.TLabel').pack(anchor='w', pady=(12, 3))
@@ -132,7 +148,13 @@ class DashboardPage(_Page):
                                       ('tool', tr('Outil'), 120), ('detail', tr('Détail'), 420)], height=6)
         frame.pack(fill='both', expand=True)
         self.tv.bind('<Double-1>', self._open)
-        self._ids, self._inv_ids, self._detecting = [], [], False
+        self._ids, self._inv_ids, self._detecting, self._days = [], [], False, []
+
+    def _draw(self):
+        """Histogramme à la largeur réelle du cadre (redessiné quand la fenêtre change de taille)."""
+        if self._days:
+            w = self.chart.winfo_width()
+            dashboard.draw_histogram(self.chart, self._days, width=w if w > 1 else 420, height=94)
 
     def _open(self, _e=None):
         sel = self.tv.selection()
@@ -178,7 +200,8 @@ class DashboardPage(_Page):
             installed=lambda t: not t.get('folder') or os.path.isdir(L.tool_folder(t)))
         for k in self.nums:
             self.nums[k].configure(text=str(len(st[k]) if k == 'echecs' else st[k]))
-        dashboard.draw_histogram(self.chart, st['par_jour'])
+        self._days = st['par_jour']
+        self._draw()
         top = ', '.join(f'{n} ({c})' for n, c in st['top_outils']) or tr('aucun pour le moment')
         self.top_lbl.configure(text=tr('Outils les plus utilisés : ') + top)
         self.fail_lbl.configure(text='\n'.join(f'{n} : {dashboard.clean(e.splitlines()[-1], 80)}' for n, e in st['echecs'][:5])
@@ -186,7 +209,7 @@ class DashboardPage(_Page):
                                 fg=theme.C['link'] if st['echecs'] else theme.C['muted'])
         invs = self.app.db.search('')[:5]
         self._inv_ids = [i['id'] for i in invs]
-        _fill(self.inv_tv, [(i['name'], i['target'], _day(i['updated'])) for i in invs])
+        _fill(self.inv_tv, [(i['name'], i['target'], _day(i['updated'])[:16]) for i in invs])
         ev = self.app.db.recent_events(8)
         self._ids = [e['inv_id'] for e in ev]
         _fill(self.tv, [(_day(e['ts']), e['inv_name'], e['kind'], e['tool'], e['detail']) for e in ev])
@@ -234,14 +257,16 @@ class InvestigationsPage(_Page):
         theme.hint(q_entry, tr('Rechercher : nom, cible, notes, résultat…'))
         self.q.trace_add('write', lambda *_: self._load())
         ttk.Checkbutton(left, text=tr('Archivées'), variable=self.arch, command=self._load).pack(anchor='w', pady=4)
-        frame, self.tv = _tree(left, [('name', tr('Nom'), 130), ('target', tr('Cible'), 110), ('upd', tr('Mise à jour'), 110)],
+        frame, self.tv = _tree(left, [('name', tr('Nom'), 140), ('target', tr('Cible'), 110), ('upd', tr('Mise à jour'), 100)],
                                selectmode='extended')
         frame.pack(fill='both', expand=True)
         self.tv.bind('<<TreeviewSelect>>', self._select)
+        _fit_cols(self.tv)
         btns = ttk.Frame(left)
         btns.pack(fill='x', pady=(8, 0))
         for text, cmd in ((tr('Nouvelle'), self._new), (tr('Importer'), self._import), (tr('Comparer'), self._compare)):
-            ttk.Button(btns, text=text, command=cmd).pack(side='left', padx=(0, 4))
+            ttk.Button(btns, text=text, command=cmd)
+        theme.flow(btns, gap=4)
         # détail
         self.msg = ttk.Label(right, text=tr("Sélectionnez ou créez une investigation."), style='Muted.TLabel')
         self.detail = ttk.Frame(right)
@@ -270,12 +295,12 @@ class InvestigationsPage(_Page):
         theme.hint(self.notes, tr('Vos observations, pistes à suivre, décisions…'))
         acts = ttk.Frame(self.detail)
         acts.pack(fill='x', pady=8)
-        ttk.Button(acts, text=tr('Enregistrer'), style='Accent.TButton', command=self._save).pack(side='left')
+        ttk.Button(acts, text=tr('Enregistrer'), style='Accent.TButton', command=self._save)
         self.arch_btn = ttk.Button(acts, text=tr('Archiver'), command=self._toggle_arch)
-        self.arch_btn.pack(side='left', padx=8)
-        ttk.Button(acts, text=tr('Exporter (JSON)'), command=self._export).pack(side='left')
-        ttk.Button(acts, text=tr('Importer un résultat…'), command=self._import_result).pack(side='left', padx=8)
-        ttk.Button(acts, text=tr('Supprimer'), style='Danger.TButton', command=self._delete).pack(side='left', padx=8)
+        ttk.Button(acts, text=tr('Exporter (JSON)'), command=self._export)
+        ttk.Button(acts, text=tr('Importer un résultat…'), command=self._import_result)
+        ttk.Button(acts, text=tr('Supprimer'), style='Danger.TButton', command=self._delete)
+        theme.flow(acts)
         nb = ttk.Notebook(self.detail)
         nb.pack(fill='both', expand=True)
         # chronologie
@@ -317,7 +342,7 @@ class InvestigationsPage(_Page):
         self._loading = True
         keep = set(self.tv.selection())
         self.rows = {r['id']: r for r in self.app.db.search(self.q.get().strip(), self.arch.get())}
-        _fill(self.tv, [(r['name'], r['target'], _day(r['updated'])) for r in self.rows.values()], list(self.rows))
+        _fill(self.tv, [(r['name'], r['target'], _day(r['updated'])[:16]) for r in self.rows.values()], list(self.rows))
         sel = [i for i in self.rows if i in keep or i == self.app.active and not keep]
         if sel:
             self.tv.selection_set(sel)

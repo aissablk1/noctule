@@ -869,9 +869,12 @@ class App(tk.Tk):
         right = ttk.Frame(search, padding=12)
         right.pack(side='left', fill='both', expand=True)
         self.title_var = tk.StringVar(value=tr('Choisissez un usage puis un outil'))
-        ttk.Label(right, textvariable=self.title_var, style='Title.TLabel').pack(anchor='w')
+        title = ttk.Label(right, textvariable=self.title_var, style='Title.TLabel', justify='left')
+        title.pack(fill='x')
+        theme.fit_text(title)
         self.desc_var = tk.StringVar()
-        ttk.Label(right, textvariable=self.desc_var, wraplength=640, justify='left').pack(anchor='w', pady=(2, 8))
+        desc = ttk.Label(right, textvariable=self.desc_var, justify='left')
+        desc.pack(fill='x', pady=(2, 8))
 
         # jusqu'à 3 champs de saisie, affichés selon l'outil.
         # Les lignes sont enfants du cadre : créées avant lui, elles seraient dessinées dessous (invisibles).
@@ -890,21 +893,21 @@ class App(tk.Tk):
             self.fields.append((row, label, value, entry))
 
         self.example_var = tk.StringVar()
-        ttk.Label(right, textvariable=self.example_var, style='Link.TLabel',
-                  wraplength=640, justify='left').pack(anchor='w', pady=(4, 0))
+        example = ttk.Label(right, textvariable=self.example_var, style='Link.TLabel', justify='left')
+        example.pack(fill='x', pady=(4, 0))
         self.cmd_var = tk.StringVar()
-        ttk.Label(right, textvariable=self.cmd_var, font=self.fonts['mono'], style='Muted.TLabel',
-                  wraplength=640, justify='left').pack(anchor='w', pady=(8, 0))
+        cmd = ttk.Label(right, textvariable=self.cmd_var, font=self.fonts['mono'], style='Muted.TLabel', justify='left')
+        cmd.pack(fill='x', pady=(8, 0))
+        for lbl in (desc, example, cmd):
+            theme.fit_text(lbl, 640)
 
         btns = ttk.Frame(right)
-        btns.pack(anchor='w', pady=8)
+        btns.pack(fill='x', pady=8)
         self.run_btn = ttk.Button(btns, text=tr('Lancer'), command=self.run, style='Accent.TButton')
-        self.run_btn.pack(side='left', padx=(0, 8))
         self.stop_btn = ttk.Button(btns, text=tr('Arrêter'), command=self.stop, state='disabled')
-        self.stop_btn.pack(side='left', padx=8)
-        ttk.Button(btns, text=tr('Dossier Reports'), command=self.open_reports).pack(side='left', padx=8)
+        ttk.Button(btns, text=tr('Dossier Reports'), command=self.open_reports)
         self.install_btn = ttk.Button(btns, text=tr('Installer les dépendances'), command=self.install)
-        self.install_btn.pack(side='left', padx=8)
+        theme.flow(btns)
 
         out = ttk.Frame(right)
         out.pack(fill='both', expand=True)
@@ -917,8 +920,10 @@ class App(tk.Tk):
         self.links_var = tk.StringVar(value=tr('Comptes / profils trouvés - double-clic pour ouvrir'))
         lrow = ttk.Frame(right)
         lrow.pack(fill='x', pady=(8, 0))
-        ttk.Label(lrow, textvariable=self.links_var).pack(side='left')
-        ttk.Button(lrow, text=tr('Voir dans le graphe'), command=self.links_to_graph).pack(side='right')
+        ttk.Button(lrow, text=tr('Voir dans le graphe'), command=self.links_to_graph).pack(side='right', anchor='n')
+        found = ttk.Label(lrow, textvariable=self.links_var, justify='left')
+        found.pack(side='left', fill='x', expand=True)
+        theme.fit_text(found)
         self.links = tk.Listbox(right, height=6, fg=theme.C['link'])
         self.links.pack(fill='x')
         self.links.bind('<Double-Button-1>', self.open_link)

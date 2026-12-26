@@ -203,6 +203,28 @@ def text_dialog(root, title, intro, text, ok='Envoyer', cancel='Annuler'):
     return answer['v']
 
 
+def fit_text(label, most=10000):
+    """Renvoie le texte à la ligne selon la largeur reçue (`most` px au plus) ; placer l'étiquette avec fill='x'."""
+    # 4 px de marge : Tk dépasse parfois wraplength de quelques pixels
+    label.bind('<Configure>', lambda e: label.configure(wraplength=min(max(e.width - 4, 60), most)), add='+')
+
+
+def flow(bar, gap=S['sm']):
+    """Range les enfants de `bar` de gauche à droite, avec retour à la ligne si la largeur manque.
+    À appeler une fois les enfants créés, sans les placer ; `bar` doit occuper la largeur (fill='x')."""
+    def layout(_e=None):
+        x = y = row = 0
+        for w in bar.winfo_children():
+            if x and x + w.winfo_reqwidth() > bar.winfo_width():
+                x, y, row = 0, y + row + S['xs'], 0
+            w.place(x=x, y=y)
+            x, row = x + w.winfo_reqwidth() + gap, max(row, w.winfo_reqheight())
+        bar.configure(height=y + row)
+    for w in [bar] + bar.winfo_children():  # enfants : leur texte peut changer
+        w.bind('<Configure>', layout, add='+')
+    bar.configure(height=max(w.winfo_reqheight() for w in bar.winfo_children()))
+
+
 def hint(widget, text):
     """Texte d'aide grisé (exemple) dans un Entry, Combobox éditable ou Text vide et sans focus.
     Étiquette superposée : la valeur du champ n'est jamais modifiée. `text` : chaîne ou fonction sans argument.
