@@ -203,6 +203,79 @@ def text_dialog(root, title, intro, text, ok='Envoyer', cancel='Annuler'):
     return answer['v']
 
 
+def fit_text(label, most=10000):
+    """Renvoie le texte à la ligne selon la largeur reçue (`most` px au plus) ; placer l'étiquette avec fill='x'."""
+    # 4 px de marge : Tk dépasse parfois wraplength de quelques pixels
+    label.bind('<Configure>', lambda e: label.configure(wraplength=min(max(e.width - 4, 60), most)), add='+')
+
+
+def flow(bar, gap=S['sm']):
+    """Range les enfants de `bar` de gauche à droite, avec retour à la ligne si la largeur manque.
+    À appeler une fois les enfants créés, sans les placer ; `bar` doit occuper la largeur (fill='x')."""
+    def layout(_e=None):
+        x = y = row = 0
+        for w in bar.winfo_children():
+            if x and x + w.winfo_reqwidth() > bar.winfo_width():
+                x, y, row = 0, y + row + S['xs'], 0
+            w.place(x=x, y=y)
+            x, row = x + w.winfo_reqwidth() + gap, max(row, w.winfo_reqheight())
+        bar.configure(height=y + row)
+    for w in [bar] + bar.winfo_children():  # enfants : leur texte peut changer
+        w.bind('<Configure>', layout, add='+')
+    bar.configure(height=max(w.winfo_reqheight() for w in bar.winfo_children()))
+
+
+def scroll_page(page, style='TFrame'):
+    """Cadre qui remplit `page` ; une barre de défilement apparaît seulement si la hauteur manque."""
+    view = ttk.Frame(page, style=style)  # cadre visible ; `body`, plus haut si besoin, glisse dessous
+    view.pack(side='left', fill='both', expand=True)
+    body = ttk.Frame(view, style=style)
+    pos = {'y': 0}
+
+    def move(y):
+        seen = view.winfo_height()
+        full = max(body.winfo_reqheight(), seen)
+        pos['y'] = y = int(min(max(y, 0), full - seen))
+        if full > seen and not bar.winfo_manager():
+            bar.pack(side='right', fill='y', before=view)
+        elif full == seen and bar.winfo_manager():
+            bar.pack_forget()
+        body.place(x=0, y=-y, relwidth=1, height=full)
+        bar.set(y / full, (y + seen) / full)
+
+    def drag(how, n, unit=''):
+        step = view.winfo_height() if unit == 'pages' else 24
+        move(float(n) * body.winfo_height() if how == 'moveto' else pos['y'] + int(n) * step)
+
+    def wheel(e):
+        up = e.num == 4 or e.delta > 0  # Linux : boutons 4 et 5 ; Windows et Mac : delta
+        move(pos['y'] + (-48 if up else 48))
+
+    def reveal(e):
+        """Le bouton ou la liste atteint au clavier devient visible."""
+        top = e.widget.winfo_rooty() - body.winfo_rooty()
+        if top < pos['y'] or top + e.widget.winfo_height() > pos['y'] + view.winfo_height():
+            move(top - S['sm'])
+
+    def ready(_e):  # premier affichage : tous les enfants existent
+        body.unbind('<Map>')
+        todo = [body]
+        while todo:
+            w = todo.pop()
+            todo += w.winfo_children()
+            w.bind('<<TraverseIn>>', reveal, add='+')  # touche Tab seulement : un clic ne déplace pas la page
+            if w.winfo_class() not in ('Treeview', 'Text', 'Listbox'):  # ils gardent leur propre molette
+                for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                    w.bind(ev, wheel, add='+')
+        for w in [view] + body.winfo_children():
+            w.bind('<Configure>', lambda e: move(pos['y']), add='+')
+        move(0)
+    bar = ttk.Scrollbar(page, command=drag)
+    body.bind('<Map>', ready)
+    body.place(x=0, y=0, relwidth=1)
+    return body
+
+
 def hint(widget, text):
     """Texte d'aide grisé (exemple) dans un Entry, Combobox éditable ou Text vide et sans focus.
     Étiquette superposée : la valeur du champ n'est jamais modifiée. `text` : chaîne ou fonction sans argument.
