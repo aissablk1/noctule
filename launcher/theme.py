@@ -225,6 +225,57 @@ def flow(bar, gap=S['sm']):
     bar.configure(height=max(w.winfo_reqheight() for w in bar.winfo_children()))
 
 
+def scroll_page(page, style='TFrame'):
+    """Cadre qui remplit `page` ; une barre de défilement apparaît seulement si la hauteur manque."""
+    view = ttk.Frame(page, style=style)  # cadre visible ; `body`, plus haut si besoin, glisse dessous
+    view.pack(side='left', fill='both', expand=True)
+    body = ttk.Frame(view, style=style)
+    pos = {'y': 0}
+
+    def move(y):
+        seen = view.winfo_height()
+        full = max(body.winfo_reqheight(), seen)
+        pos['y'] = y = int(min(max(y, 0), full - seen))
+        if full > seen and not bar.winfo_manager():
+            bar.pack(side='right', fill='y', before=view)
+        elif full == seen and bar.winfo_manager():
+            bar.pack_forget()
+        body.place(x=0, y=-y, relwidth=1, height=full)
+        bar.set(y / full, (y + seen) / full)
+
+    def drag(how, n, unit=''):
+        step = view.winfo_height() if unit == 'pages' else 24
+        move(float(n) * body.winfo_height() if how == 'moveto' else pos['y'] + int(n) * step)
+
+    def wheel(e):
+        up = e.num == 4 or e.delta > 0  # Linux : boutons 4 et 5 ; Windows et Mac : delta
+        move(pos['y'] + (-48 if up else 48))
+
+    def reveal(e):
+        """Le bouton ou la liste atteint au clavier devient visible."""
+        top = e.widget.winfo_rooty() - body.winfo_rooty()
+        if top < pos['y'] or top + e.widget.winfo_height() > pos['y'] + view.winfo_height():
+            move(top - S['sm'])
+
+    def ready(_e):  # premier affichage : tous les enfants existent
+        body.unbind('<Map>')
+        todo = [body]
+        while todo:
+            w = todo.pop()
+            todo += w.winfo_children()
+            w.bind('<<TraverseIn>>', reveal, add='+')  # touche Tab seulement : un clic ne déplace pas la page
+            if w.winfo_class() not in ('Treeview', 'Text', 'Listbox'):  # ils gardent leur propre molette
+                for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                    w.bind(ev, wheel, add='+')
+        for w in [view] + body.winfo_children():
+            w.bind('<Configure>', lambda e: move(pos['y']), add='+')
+        move(0)
+    bar = ttk.Scrollbar(page, command=drag)
+    body.bind('<Map>', ready)
+    body.place(x=0, y=0, relwidth=1)
+    return body
+
+
 def hint(widget, text):
     """Texte d'aide grisé (exemple) dans un Entry, Combobox éditable ou Text vide et sans focus.
     Étiquette superposée : la valeur du champ n'est jamais modifiée. `text` : chaîne ou fonction sans argument.

@@ -804,6 +804,7 @@ class App(tk.Tk):
         side = ttk.Frame(self, style='Side.TFrame', width=200)
         side.pack(side='left', fill='y')
         side.pack_propagate(False)
+        side = theme.scroll_page(side, 'Side.TFrame')
         tk.Label(side, text=tr('NOCTULE'), bg=theme.C['side'], fg=theme.C['accent'],
                  font=self.fonts['title']).pack(anchor='w', padx=16, pady=(16, 12))
         for name, label in NAV:
@@ -868,6 +869,7 @@ class App(tk.Tk):
 
         right = ttk.Frame(search, padding=12)
         right.pack(side='left', fill='both', expand=True)
+        right = theme.scroll_page(right)
         self.title_var = tk.StringVar(value=tr('Choisissez un usage puis un outil'))
         title = ttk.Label(right, textvariable=self.title_var, style='Title.TLabel', justify='left')
         title.pack(fill='x')
@@ -911,7 +913,7 @@ class App(tk.Tk):
 
         out = ttk.Frame(right)
         out.pack(fill='both', expand=True)
-        self.output = tk.Text(out, height=12, wrap='none', font=self.fonts['mono'], state='disabled')
+        self.output = tk.Text(out, height=5, wrap='none', font=self.fonts['mono'], state='disabled')
         scroll = ttk.Scrollbar(out, command=self.output.yview)
         self.output.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')

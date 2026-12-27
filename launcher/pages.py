@@ -6,7 +6,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font, messagebox, ttk
 from urllib.parse import urlparse
 
 import analysis
@@ -43,7 +43,8 @@ def _fit_cols(tv):
         if tv.column('name', 'width') + tv.column('target', 'width') > rest > 0:
             tv.column('name', width=rest * 13 // 24)
             tv.column('target', width=rest - rest * 13 // 24)
-    tv.column('upd', stretch=False)
+    f = font.Font(tv, ttk.Style(tv).lookup('Treeview', 'font') or 'TkDefaultFont')
+    tv.column('upd', width=f.measure('0000-00-00 00:00') + 16, stretch=False)
     tv.bind('<Configure>', fit, add='+')
 
 
@@ -82,7 +83,8 @@ class DashboardPage(_Page):
 
     def __init__(self, master, app):
         super().__init__(master, app, tr('Tableau de bord'))
-        cards = ttk.Frame(self)
+        body = theme.scroll_page(self)
+        cards = ttk.Frame(body)
         cards.pack(fill='x')
         self.nums = {}
         for i, (key, label) in enumerate(self.CARDS):
@@ -92,14 +94,14 @@ class DashboardPage(_Page):
             self.nums[key] = ttk.Label(card, text='0', style='Big.TLabel')
             self.nums[key].pack(anchor='w')
             ttk.Label(card, text=label, style='Panel.TLabel').pack(anchor='w')
-        bar = ttk.Frame(self)
+        bar = ttk.Frame(body)
         bar.pack(anchor='w', pady=(12, 4))
         ttk.Button(bar, text=tr('Nouvelle recherche'), style='Accent.TButton',
                    command=lambda: app.show('search')).pack(side='left', padx=(0, 8))
         ttk.Button(bar, text=tr('Investigations'), command=lambda: app.show('investigations')).pack(side='left', padx=8)
         ttk.Button(bar, text=tr('Graphe'), command=lambda: app.show('graph')).pack(side='left', padx=8)
         ttk.Button(bar, text=tr('Guide de démarrage'), command=self._guide).pack(side='left', padx=8)
-        ext = ttk.Frame(self)
+        ext = ttk.Frame(body)
         ext.pack(anchor='w', pady=(0, 4))
         ttk.Label(ext, text=tr('Outils externes'), style='H2.TLabel').pack(side='left', padx=(0, 8))
         ttk.Button(ext, text=tr('Consensus'), command=self._consensus).pack(side='left', padx=(0, 8))
@@ -108,11 +110,11 @@ class DashboardPage(_Page):
         if os.name != 'nt':
             self.foca_btn.configure(state='disabled')
             ttk.Label(ext, text=tr('Windows uniquement'), style='Muted.TLabel').pack(side='left')
-        note = ttk.Label(self, style='Muted.TLabel', justify='left', text=tr(
+        note = ttk.Label(body, style='Muted.TLabel', justify='left', text=tr(
             "Les rapports HTML de Consensus sont dans Reports/ : importez-les depuis une investigation."))
         note.pack(fill='x')
         theme.fit_text(note)
-        mid = ttk.Frame(self)
+        mid = ttk.Frame(body)
         mid.pack(fill='x', pady=(8, 0))
         mid.columnconfigure(0, weight=3, uniform='m')
         mid.columnconfigure(1, weight=2, uniform='m')
@@ -123,10 +125,10 @@ class DashboardPage(_Page):
         self.chart = tk.Canvas(left, width=420, height=94, bg=theme.C['panel'])
         self.chart.pack(fill='x')
         self.chart.bind('<Configure>', lambda e: self._draw())
-        self.top_lbl = ttk.Label(left, text='', style='Muted.TLabel', wraplength=420, justify='left')
-        self.top_lbl.pack(anchor='w', pady=(3, 0))
-        ttk.Label(left, text=tr('Dernières investigations (double-clic pour ouvrir)'), style='H2.TLabel').pack(
-            anchor='w', pady=(8, 3))
+        self.top_lbl = ttk.Label(left, text='', style='Muted.TLabel', justify='left')
+        self.top_lbl.pack(fill='x', pady=(3, 0))
+        last = ttk.Label(left, text=tr('Dernières investigations (double-clic pour ouvrir)'), style='H2.TLabel', justify='left')
+        last.pack(fill='x', pady=(8, 3))
         frame, self.inv_tv = _tree(left, [('name', tr('Nom'), 160), ('target', tr('Cible'), 160), ('upd', tr('Modifiée'), 100)],
                                    height=4)
         frame.pack(fill='x')
@@ -135,17 +137,18 @@ class DashboardPage(_Page):
         ttk.Label(right, text=tr('Assistant IA'), style='H2.TLabel').pack(anchor='w', pady=(0, 3))
         self.ai_lbl = ttk.Label(right, text='', justify='left')
         self.ai_lbl.pack(fill='x')
-        theme.fit_text(self.ai_lbl)
-        self.local_lbl = ttk.Label(right, text='', style='Muted.TLabel', wraplength=300, justify='left')
-        self.local_lbl.pack(anchor='w', pady=(2, 0))
+        self.local_lbl = ttk.Label(right, text='', style='Muted.TLabel', justify='left')
+        self.local_lbl.pack(fill='x', pady=(2, 0))
         ttk.Label(right, text=tr('Outils en échec'), style='H2.TLabel').pack(anchor='w', pady=(12, 3))
-        self.fail_lbl = tk.Label(right, text='', anchor='w', justify='left', wraplength=300, cursor='hand2',
+        self.fail_lbl = tk.Label(right, text='', anchor='w', justify='left', cursor='hand2',
                                  bg=theme.C['bg'], fg=theme.C['link'], font=app.fonts['base'])
         self.fail_lbl.pack(anchor='w', fill='x')
         self.fail_lbl.bind('<Button-1>', self._tools)
-        ttk.Label(self, text=tr('Dernières opérations'), style='H2.TLabel').pack(anchor='w', pady=(12, 3))
-        frame, self.tv = _tree(self, [('ts', tr('Date'), 140), ('inv', tr('Investigation'), 180), ('kind', tr('Type'), 100),
-                                      ('tool', tr('Outil'), 120), ('detail', tr('Détail'), 420)], height=6)
+        for lbl in (self.top_lbl, last, self.ai_lbl, self.local_lbl, self.fail_lbl):
+            theme.fit_text(lbl)
+        ttk.Label(body, text=tr('Dernières opérations'), style='H2.TLabel').pack(anchor='w', pady=(12, 3))
+        frame, self.tv = _tree(body, [('ts', tr('Date'), 140), ('inv', tr('Investigation'), 180), ('kind', tr('Type'), 100),
+                                      ('tool', tr('Outil'), 120), ('detail', tr('Détail'), 420)], height=2)
         frame.pack(fill='both', expand=True)
         self.tv.bind('<Double-1>', self._open)
         self._ids, self._inv_ids, self._detecting, self._days = [], [], False, []
